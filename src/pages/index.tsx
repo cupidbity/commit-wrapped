@@ -1,230 +1,226 @@
-import Image from "next/image";
-import { Inter } from "next/font/google";
-import { useState } from "react";
-import dynamic from "next/dynamic";
+import Head from "next/head";
+import { useEffect, useRef, useState } from "react";
+import Story from "@/components/Story";
+import Loading from "@/components/Loading";
+import Landing from "@/components/Landing";
+import { Stats, demoStats } from "@/lib/wrapped";
+import { LOGIN_RE, SITE_NAME, SITE_URL } from "@/lib/site";
+import { useRouter } from "next/router";
+import { countWrapped, useCount, usePresence } from "@/lib/useCounter";
+import { installationCount, signedInWrapped } from "@/lib/deep";
 
-const ReactJson = dynamic(() => import("react-json-view"), { ssr: false });
-const inter = Inter({ subsets: ["latin"] });
+import { TOKEN_KEY, cacheStats, forgetToken, readCachedStats, readToken } from "@/lib/token";
+const APP_SLUG = process.env.NEXT_PUBLIC_GITHUB_APP_SLUG;
+
+const DESCRIPTION =
+  "Your GitHub year in review, Spotify Wrapped style: streaks, pull requests, top languages, your power hour and private repos. Save it as a story card or receipt. Free.";
 
 export default function Home() {
-  const [username, setUsername] = useState("");
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const router = useRouter();
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [loading, setLoading] = useState<string | null>(null);
+  const [progress, setProgress] = useState<{ pct: number; what: string } | null>(null);
   const [error, setError] = useState("");
+  const [needsRepos, setNeedsRepos] = useState<string | null>(null);
+  const year = new Date().getFullYear();
+  usePresence();
+  const count = useCount(!stats);
+  const [isDemo, setIsDemo] = useState(false);
+  useEffect(() => {
+    if (stats && !isDemo) countWrapped();
+  }, [stats, isDemo]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const loadPublic = async (name: string) => {
+    const login = name
+      .trim()
+      .replace(/^@/, "")
+      .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
+      .replace(/[/?#].*$/, "");
+    if (!login) return;
+    if (!LOGIN_RE.test(login)) {
+      setError("That doesn't look like a GitHub username.");
+      return;
+    }
     setError("");
-    setStats(null);
+    setLoading(login);
+    await Promise.all([router.push(`/u/${login}`), new Promise((r) => setTimeout(r, 2200))]).catch(() => setLoading(null));
+  };
 
+  const run = useRef(0);
+  const [signedIn, setSignedIn] = useState(false);
+
+  const loadSignedIn = async (token: string, skipRepoCheck = false) => {
+    const mine = ++run.current;
+    setError("");
+    setNeedsRepos(null);
+    setLoading("you");
     try {
-      const response = await fetch(`/api/stats?username=${username}`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to fetch stats");
+      const cached = await readCachedStats<Stats>(token, year);
+      if (cached) {
+        if (run.current === mine) setStats(cached);
+        return;
       }
-
-      setStats(data);
-    } catch (err: any) {
-      setError(err.message);
+      if (!skipRepoCheck && APP_SLUG && (await installationCount(token)) === 0) {
+        setNeedsRepos(token);
+        return;
+      }
+      const s = await signedInWrapped(token, year, (pct, what) => run.current === mine && setProgress({ pct, what }));
+      cacheStats(token, year, s);
+      if (run.current === mine) setStats(s);
+    } catch (e: any) {
+      if (run.current !== mine) return;
+      if (/expired|401/.test(e.message || "")) forgetToken();
+      setError(e.message || "Couldn't read your GitHub");
     } finally {
-      setLoading(false);
+      setLoading(null);
+      setProgress(null);
     }
   };
 
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const hashToken = new URLSearchParams(location.hash.slice(1)).get("t");
+    if (hashToken) {
+      try {
+        sessionStorage.setItem(TOKEN_KEY, hashToken);
+      } catch {}
+      history.replaceState(null, "", "/");
+    }
+    if (q.get("signin") === "expired") setError("That sign-in took too long. Try again.");
+    if (q.get("signin") === "failed") setError("GitHub didn't let us sign you in. Try again.");
+    const token = hashToken || readToken();
+    setSignedIn(!!token);
+    if (q.has("demo")) {
+      setIsDemo(true);
+      setLoading("cupid-demo");
+      const mine = ++run.current;
+      setTimeout(() => {
+        if (run.current !== mine) return;
+        setStats(demoStats());
+        setLoading(null);
+      }, 2200);
+    } else if (hashToken) {
+      loadSignedIn(hashToken);
+    } else if (q.get("u") && LOGIN_RE.test(q.get("u")!)) {
+      router.replace(`/u/${q.get("u")}`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const exitDemo = () => {
+    run.current++;
+    setLoading(null);
+    setProgress(null);
+    setStats(null);
+    setIsDemo(false);
+    router.replace("/", undefined, { shallow: true });
+  };
+
+  const signOut = () => {
+    forgetToken();
+    run.current++;
+    setSignedIn(false);
+    setLoading(null);
+    setProgress(null);
+    setStats(null);
+    setNeedsRepos(null);
+    setIsDemo(false);
+    router.replace("/", undefined, { shallow: true });
+  };
+
   return (
-    <main
-      className={`min-h-screen bg-gradient-to-br from-gray-900 to-gray-800 text-gray-100 ${inter.className}`}
-    >
-      <style jsx global>{`
-        /* Modern scrollbar styling */
-        ::-webkit-scrollbar {
-          width: 10px;
-          height: 10px;
-        }
-
-        ::-webkit-scrollbar-track {
-          background: rgba(15, 23, 42, 0.1);
-          border-radius: 8px;
-        }
-
-        ::-webkit-scrollbar-thumb {
-          background: linear-gradient(
-            to bottom,
-            rgba(214, 188, 250, 0.5),
-            rgba(245, 208, 254, 0.5)
-          );
-          border-radius: 8px;
-          border: 2px solid rgba(15, 23, 42, 0.1);
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-          background: linear-gradient(
-            to bottom,
-            rgba(214, 188, 250, 0.8),
-            rgba(245, 208, 254, 0.8)
-          );
-        }
-
-        /* Firefox */
-        * {
-          scrollbar-width: thin;
-          scrollbar-color: rgba(214, 188, 250, 0.5) rgba(15, 23, 42, 0.1);
-        }
-      `}</style>
-
-      {/* Subtle Pattern Overlay */}
-      <div
-        className="fixed inset-0 opacity-5 pointer-events-none"
-        style={{
-          backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.4'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-        }}
-      ></div>
-
-      {/* Header */}
-      <header className="border-b border-gray-700/50 backdrop-blur-sm bg-gray-900/50 sticky top-0 z-50">
-        <div className="container mx-auto px-4 py-4 flex items-center gap-3">
-          <Image
-            src="https://ph-files.imgix.net/8f799c72-b5f2-48c5-a134-143281cc0502.vnd.microsoft.icon"
-            alt="Git Wrapped Logo"
-            width={40}
-            height={40}
-            className="rounded-lg"
-          />
-          <h1 className="text-2xl font-bold">Git Wrapped API</h1>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <div className="container mx-auto px-4 py-12">
-        <div className="max-w-7xl mx-auto">
-          <div className="grid md:grid-cols-5 gap-8">
-            {/* Left Column - Input Form */}
-            <div className="md:col-span-2 space-y-6">
-              <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="flex flex-col gap-2">
-                  <label
-                    htmlFor="username"
-                    className="text-sm font-medium text-gray-300"
-                  >
-                    GitHub Username
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      id="username"
-                      value={username}
-                      onChange={(e) => setUsername(e.target.value)}
-                      className="w-full px-4 py-3 bg-gray-800/50 border border-gray-700 rounded-lg focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 outline-none placeholder-gray-500 backdrop-blur-sm"
-                      placeholder="Enter GitHub username"
-                      required
-                    />
-                    <div className="absolute inset-0 -z-10 bg-gradient-to-r from-indigo-500 to-cyan-500 rounded-lg blur opacity-20"></div>
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-medium py-3 px-4 rounded-lg transition-all disabled:opacity-50 transform hover:scale-[1.02] active:scale-[0.98]"
-                >
-                  {loading ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                        <circle
-                          className="opacity-25"
-                          cx="12"
-                          cy="12"
-                          r="10"
-                          stroke="currentColor"
-                          strokeWidth="4"
-                          fill="none"
-                        />
-                        <path
-                          className="opacity-75"
-                          fill="currentColor"
-                          d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                        />
-                      </svg>
-                      Loading...
-                    </span>
-                  ) : (
-                    "Get Stats"
-                  )}
-                </button>
-              </form>
-
-              {/* Error Message */}
-              {error && (
-                <div className="bg-red-900/20 border border-red-500/20 text-red-400 px-4 py-3 rounded-lg backdrop-blur-sm">
-                  {error}
-                </div>
-              )}
-            </div>
-
-            {/* Right Column - Results */}
-            <div className="md:col-span-3 relative min-h-[400px] flex items-center justify-center">
-              {!stats && !loading && (
-                <div className="w-full h-full text-center flex items-center justify-center bg-gray-800/30 border border-purple-500/20 rounded-lg backdrop-blur-sm">
-                  <div className="space-y-4 p-8">
-                    <div className="w-16 h-16 mx-auto bg-gradient-to-r from-purple-500/20 to-pink-500/20 rounded-full flex items-center justify-center">
-                      <svg
-                        className="w-8 h-8 text-gray-400"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                        />
-                      </svg>
-                    </div>
-                    <div>
-                      <h3 className="text-lg font-medium text-gray-200 mb-1">
-                        No Stats Found
-                      </h3>
-                      <p className="text-gray-400">
-                        Enter a GitHub username to view API response
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              )}
-              {stats && (
-                <div className="w-full h-full bg-gray-800/30 border border-purple-500/20 rounded-lg backdrop-blur-sm">
-                  <div className="p-4 border-b border-purple-500/20">
-                    <h2 className="text-lg font-medium text-transparent bg-clip-text bg-gradient-to-r from-purple-200 to-pink-200">
-                      Results for @{username}
-                    </h2>
-                  </div>
-                  <div className="p-4 overflow-auto max-h-[600px] rounded-lg">
-                    <ReactJson
-                      src={stats}
-                      theme="tomorrow"
-                      style={{
-                        backgroundColor: "transparent",
-                        fontFamily:
-                          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-                        fontSize: "0.875rem",
-                      }}
-                      enableClipboard={false}
-                      displayDataTypes={false}
-                      displayObjectSize={false}
-                      collapsed={1}
-                      name={false}
-                    />
-                  </div>
-                </div>
-              )}
+    <>
+      <Head>
+        <title>{`GitHub Wrapped ${year}: Your Year in Code | Commit Wrapped`}</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="description" content={DESCRIPTION} />
+        <link rel="canonical" href={`${SITE_URL}/`} />
+        <meta name="theme-color" content="#1c1712" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content={SITE_NAME} />
+        <meta property="og:url" content={`${SITE_URL}/`} />
+        <meta property="og:title" content={`GitHub Wrapped ${year} · Commit Wrapped`} />
+        <meta property="og:description" content={DESCRIPTION} />
+        <meta property="og:image" content={`${SITE_URL}/og.png`} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={`GitHub Wrapped ${year}: your year in code, private repos included.`} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={`GitHub Wrapped ${year} · Commit Wrapped`} />
+        <meta name="twitter:description" content={DESCRIPTION} />
+        <meta name="twitter:image" content={`${SITE_URL}/og.png`} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": [
+                {
+                  "@type": "WebSite",
+                  name: SITE_NAME,
+                  alternateName: ["commit-wrapped.com", "GitHub Wrapped"],
+                  url: `${SITE_URL}/`,
+                },
+                {
+                  "@type": "WebApplication",
+                  name: SITE_NAME,
+                  alternateName: ["GitHub Wrapped", `GitHub Wrapped ${year}`, "GitHub year in review", "Year in code"],
+                  url: `${SITE_URL}/`,
+                  description: DESCRIPTION,
+                  applicationCategory: "DeveloperApplication",
+                  operatingSystem: "Any",
+                  isAccessibleForFree: true,
+                  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+                  image: `${SITE_URL}/og.png`,
+                },
+              ],
+            }),
+          }}
+        />
+      </Head>
+      {!stats && !loading && !needsRepos && (
+        <Landing
+          year={year}
+          error={error}
+          onLookup={loadPublic}
+          count={count}
+          onSignOut={signedIn ? signOut : undefined}
+          onReopen={signedIn ? () => { const token = readToken(); if (token) loadSignedIn(token, true); } : undefined}
+        />
+      )}
+      {(stats || loading || needsRepos) && (
+      <main className="wrapped">
+        {stats ? (
+          <Story stats={stats} onExit={exitDemo} />
+        ) : loading && !needsRepos ? (
+          <Loading login={loading} year={year} progress={progress?.pct} status={progress?.what} onExit={exitDemo} />
+        ) : needsRepos ? (
+          <div className="stage">
+            <div className="card landing">
+              <header className="top mono">
+                <span className="logo" />
+                Commit Wrapped
+                <span className="year">{year}</span>
+              </header>
+              <h1 className="big2">Pick the repos you want in your Wrapped.</h1>
+              <p className="lead dim">
+                GitHub will ask which repos this app can read. Choose all of them or just a few. It can only read, never change anything.
+              </p>
+              <a className="btn big-btn center" href={`https://github.com/apps/${APP_SLUG}/installations/new`}>
+                Choose repos on GitHub
+              </a>
+              <button className="btn ghost big-btn" onClick={() => loadSignedIn(needsRepos, true)}>
+                Skip, public activity only
+              </button>
+              <button className="mono demo" onClick={signOut}>
+                Sign out
+              </button>
             </div>
           </div>
-        </div>
-      </div>
-    </main>
+        ) : null}
+      </main>
+      )}
+
+    </>
   );
 }
