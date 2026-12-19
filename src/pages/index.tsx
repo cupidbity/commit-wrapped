@@ -27,7 +27,7 @@ export default function Home() {
   const count = useCount(!stats);
   const [isDemo, setIsDemo] = useState(false);
   useEffect(() => {
-    if (stats && !isDemo) countWrapped();
+    if (stats && !isDemo) countWrapped(stats.login);
   }, [stats, isDemo]);
 
   const loadPublic = async (name: string) => {

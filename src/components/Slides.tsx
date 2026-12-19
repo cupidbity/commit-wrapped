@@ -628,10 +628,35 @@ function Voice({ s }: { s: Stats }) {
   );
 }
 
+function CommitLog({ s }: { s: Stats }) {
+  const d = s.deep!;
+  const pick = d.dramatic || d.longest!;
+  const log = d.log!;
+  const where = [d.dramatic?.when, `in ${pick.repo}`].filter(Boolean).join(" · ");
+  return (
+    <motion.div className="sl gitlog-sl" variants={slide}>
+      <motion.ol className="gitlog mono" variants={row(0.05, 0.05)}>
+        {log.map((c, i) => (
+          <motion.li key={`${c.sha}${i}`} className={c.pick ? "pick" : ""} variants={c.pick ? slam : up}>
+            <span className="sha">{c.sha}</span>
+            <span className="msg">{c.message}</span>
+          </motion.li>
+        ))}
+      </motion.ol>
+      <div className="gitlog-foot">
+        <M.h2 className="big2" variants={up}>{d.dramatic ? "Your most dramatic commit of the year" : "Your longest commit message"}</M.h2>
+        <M.p className="mono gitlog-when" variants={up}>{where}</M.p>
+        <M.p className="quip" variants={up}>{deepQuips.drama(s)}</M.p>
+      </div>
+    </motion.div>
+  );
+}
+
 function Drama({ s }: { s: Stats }) {
   const d = s.deep!;
   const pick = d.dramatic || d.longest;
   if (!pick) return null;
+  if (d.log && d.log.some((c) => c.pick)) return <CommitLog s={s} />;
   const words = pick.message.trim();
   const text = words.length > 150 ? `${words.slice(0, 150).replace(/\s+\S*$/, "")}…` : words;
   const size = text.length > 90 ? "drama-long" : text.length > 45 ? "drama-mid" : "";
@@ -652,6 +677,44 @@ function Drama({ s }: { s: Stats }) {
         in {pick.repo}
       </M.p>
       <M.p className="quip" variants={up}>{deepQuips.drama(s)}</M.p>
+    </motion.div>
+  );
+}
+
+function Ai({ s }: { s: Stats }) {
+  const d = s.deep!;
+  const ai = d.ai!;
+  const exact = (ai.commits / Math.max(1, d.commitsRead)) * 100;
+  const pct = ai.commits >= d.commitsRead ? 100 : Math.min(99, Math.max(1, Math.round(exact)));
+  const n = useCount(pct, 0.3);
+  const filled = Math.max(1, Math.round(exact));
+  return (
+    <motion.div className="sl" variants={slide}>
+      <M.p className="kicker mono accent" variants={up}>Your year with AI</M.p>
+      <M.div className="ai-row" variants={up}>
+        <M.div className="waffle" variants={row(0.004, 0.15)} aria-hidden>
+          {Array.from({ length: 100 }, (_, i) => (
+            <motion.i key={i} className={i < filled ? "on" : ""} variants={pop} />
+          ))}
+        </M.div>
+        <div>
+          <M.div className="mega accent" variants={slam} style={megaSize(`${pct}%`)}>
+            {n}%
+          </M.div>
+          <M.h2 className="big" variants={up}>of your commits had an AI co-author.</M.h2>
+        </div>
+      </M.div>
+      {ai.tools.length > 0 && (
+        <M.div className="pills" variants={row(0.1, 0.2)}>
+          {ai.tools.map(([name, count], i) => (
+            <motion.span key={name} className={`pill${i === 0 ? " dark" : ""}`} variants={pop}>
+              {name} · {fmt(count)}
+            </motion.span>
+          ))}
+        </M.div>
+      )}
+      <M.p className="quip" variants={up}>{deepQuips.ai(s)}</M.p>
+      <M.p className="mono small-note" variants={up}>From the co-author lines in {fmt(d.commitsRead)} commits.</M.p>
     </motion.div>
   );
 }
@@ -1005,6 +1068,7 @@ export function slides(onReplay: () => void): Slide[] {
     { id: "month", when: (s) => s.totalCommits > 0 && !!s.mostActiveMonth.name, bg: C.green, fg: C.ink, accent: C.blue, label: "Peak month", render: (s) => <Month s={s} /> },
     { id: "voice", deep: true, when: (s) => !!(s.deep && s.deep.words.length > 0), bg: C.paper, fg: C.ink, accent: C.blue, label: "Commit messages", render: (s) => <Voice s={s} /> },
     { id: "drama", deep: true, when: (s) => !!(s.deep?.dramatic || s.deep?.longest), bg: C.pink, fg: C.ink, accent: C.ink, label: "Most dramatic commit", render: (s) => <Drama s={s} /> },
+    { id: "ai", deep: true, when: (s) => !!(s.deep?.ai && s.deep.ai.commits > 0), bg: C.blue, fg: C.paper, accent: C.lime, label: "Your year with AI", render: (s) => <Ai s={s} /> },
     { id: "lines", deep: true, when: (s) => !!(s.deep && s.deep.added + s.deep.deleted > 0), bg: C.ink, fg: C.paper, accent: C.green, label: "Lines of code", render: (s) => <Lines s={s} /> },
     { id: "prs", when: (s) => !!s.prs && s.prs.opened > 0, bg: C.paper, fg: C.ink, accent: C.blue, label: "Pull requests", render: (s) => <Prs s={s} /> },
     { id: "issues", when: (s) => !!s.issues && s.issues.opened > 0, bg: C.pink, fg: C.ink, accent: C.ink, label: "Issues", render: (s) => <Issues s={s} /> },

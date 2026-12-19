@@ -1,95 +1,69 @@
-# Git Wrapped API
+# Commit Wrapped
 
-Git Wrapped is the API that powers [git-wrapped.com](https://git-wrapped.com) (Github Wrapped), a service that generates beautiful visualizations of your GitHub activity.
+Your GitHub year in review, Spotify Wrapped style, private repos included.
 
-![Git Wrapped Example](https://git-wrapped.com/images/git-wrapped-gabriel-pineda.png)
+**[commit-wrapped.com](https://commit-wrapped.com)**
 
-## 🚀 Quick Start
+![Commit Wrapped](public/og.png)
 
-### Prerequisites
+Type any GitHub username, or sign in, and tap through your year like a story: contributions, longest streak, pull requests, top languages, your power hour and your most dramatic commit message. Then save it as a story card or a receipt.
 
-1. Node.js and npm/yarn
-2. GitHub Personal Access Token (Classic)
-   - [How to create a GitHub Personal Access Token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-personal-access-token-classic)
-   - Required permissions: `public_repo`, `read:user`
+## Features
 
-### Environment Setup
+- **No sign-in:** contributions, streak, favorite day and month, pull requests, issues, top languages, stars and open-source repos you contributed to.
+- **With sign-in:** private repo stats, power hour, commit words, your year with AI, most dramatic commit, lines written and deleted, repo of the year.
+- **Share:** save a story card or a receipt, share your page at `/u/username`, or put a card on your GitHub README.
+- **Homepage:** a live count of years unwrapped and a 3D globe of where people unwrapped from.
 
-Create a `.env.local` file in the root directory with:
+## Put it on your README
 
-```bash
-GITHUB_TOKEN=ghp_<your_token_here>
+Add a card to your GitHub profile README that updates itself until December 31. It switches between a dark and a light card to match GitHub's theme.
+
+1. Open your profile README. It's the `README.md` in the repo named after your username, like `github.com/your-username/your-username`.
+2. Paste this where you want the card, and change `your-username` to yours in all three places:
+
+```html
+<a href="https://commit-wrapped.com/u/your-username">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://commit-wrapped.com/api/card?u=your-username&theme=dark">
+    <img alt="Commit Wrapped 2026" src="https://commit-wrapped.com/api/card?u=your-username&theme=light" width="600">
+  </picture>
+</a>
 ```
 
-### Installation
+3. Commit it. The card shows your public contributions, longest streak, top language, best month and contribution graph.
+
+You can also type your username on the [homepage](https://commit-wrapped.com/#readme) and copy the markdown from there.
+
+## Privacy
+
+Sign-in uses a read-only GitHub App, and you choose which repos it can see. Private stats are worked out in your browser and never sent to the server. The server only keeps anonymous counts and a total per country.
+
+## Run it
 
 ```bash
-# Using yarn
-yarn install
-
-# Using npm
 npm install
-```
-
-### Development
-
-Run the development server:
-
-```bash
-# Using yarn
-yarn dev
-
-# Using npm
 npm run dev
 ```
 
-The application will be available at [http://localhost:3000](http://localhost:3000).
+Open [localhost:3000](http://localhost:3000), or `/?demo` to try it with sample data.
 
-## 📡 API
+| Variable | For |
+|---|---|
+| `GITHUB_TOKEN` | public lookups |
+| `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `NEXT_PUBLIC_GITHUB_APP_SLUG` | sign-in |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | counter, globe and caching (optional) |
+| `DISCORD_PUBLIC_KEY` | the `/wrapped` Discord command (optional) |
+| `NEXT_PUBLIC_SITE_URL` | your site's address |
 
-```
-GET /api/stats?username=<github-username>&year=<year>
-```
+## Credits
 
-- `year` is optional. The default is the current year. Every number in the answer is for that year only (for the current year, up to today).
-- `topLanguages` are the top 3 languages of the repositories you committed to in that year, weighted by your commits there. With fewer than 3 public commits in the year, they fall back to the main language of your repositories.
+- Built on [git-wrapped-api](https://github.com/gabriel-pineda/git-wrapped-api) by [Gabriel Pineda](https://github.com/gabriel-pineda) (MIT).
+- Globe land from Natural Earth (public domain) via [world-atlas](https://github.com/topojson/world-atlas). Country centers from [mledoze/countries](https://github.com/mledoze/countries) under the [ODbL](https://opendatacommons.org/licenses/odbl/1.0/).
+- Fonts: [Fraunces](https://github.com/undercasetype/Fraunces) and [Instrument Sans](https://github.com/Instrument/instrument-sans) (SIL Open Font License).
 
-## 🛠 Technical Stack
+Not affiliated with GitHub.
 
-- Next.js 13
-- TypeScript
-- Main API file: `api/stats.ts`
+## License
 
-## 🤝 Contributing
-
-We welcome contributions from the community! Here's how you can help:
-
-1. **Open an Issue**
-
-   - Found a bug? Have a feature request? Open an issue describing what you'd like to change.
-
-2. **Submit a Pull Request**
-   - Fork the repository
-   - Create a new branch for your feature
-   - Make your changes
-   - Submit a PR with:
-     - Clear description of the changes
-     - Link to the related issue
-     - Sample result/screenshot if applicable
-   - Wait for review
-
-## 📝 License
-
-The code in this repository is licensed under the MIT License.
-
----
-
-<details>
-<summary>Additional Next.js Resources</summary>
-
-- [Next.js Documentation](https://nextjs.org/docs)
-- [Learn Next.js](https://nextjs.org/learn)
-- [Next.js GitHub Repository](https://github.com/vercel/next.js/)
-- [Next.js Deployment Documentation](https://nextjs.org/docs/deployment)
-
-</details>
+MIT. See `LICENSE`.

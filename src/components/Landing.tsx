@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, animate, motion, useInView } from "framer-motion";
 import { useRef } from "react";
 import Globe from "./Globe";
-import { SOURCE_URL } from "@/lib/site";
+import { LOGIN_RE, SITE_URL, SOURCE_URL } from "@/lib/site";
 import { demoStats } from "@/lib/wrapped";
 import { ImageStyle, makeStoryImage } from "@/lib/storyImage";
 
@@ -81,6 +81,64 @@ function Counter({ total, live, year }: { total: number; live: number | null; ye
         </div>
         <p className="lp-count-sub">years unwrapped. {quip}</p>
       </div>
+    </section>
+  );
+}
+
+function readmeMarkdown(login: string, year: number) {
+  const card = `${SITE_URL}/api/card?u=${login}`;
+  return [
+    `<a href="${SITE_URL}/u/${login}">`,
+    `  <picture>`,
+    `    <source media="(prefers-color-scheme: dark)" srcset="${card}&theme=dark">`,
+    `    <img alt="Commit Wrapped ${year}" src="${card}&theme=light" width="600">`,
+    `  </picture>`,
+    `</a>`,
+  ].join("\n");
+}
+
+function ReadmeCard({ year }: { year: number }) {
+  const [typed, setTyped] = useState("");
+  const [copied, setCopied] = useState(false);
+  const login = typed.trim().replace(/^@/, "");
+  const valid = LOGIN_RE.test(login);
+  const shown = valid ? login : "your-username";
+  const markdown = readmeMarkdown(shown, year);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <section className="lp-sec lp-ink" id="readme">
+      <motion.div {...rise} className="lp-wrap lp-readme">
+        <div>
+          <h2 className="lp-h2">Put it on your README.</h2>
+          <p className="lp-lead">A card for your GitHub profile that keeps itself up to date until December 31. Paste it once and it stays there all year.</p>
+          <label className="lp-readme-name">
+            <span>Your GitHub username</span>
+            <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="your-username" spellCheck={false} autoCapitalize="off" autoComplete="off" />
+          </label>
+          <div className="lp-code">
+            <div className="lp-code-top">
+              <span>Markdown for your README</span>
+              <button className="btn" onClick={copy} disabled={!valid}>
+                {copied ? "Copied" : "Copy markdown"}
+              </button>
+            </div>
+            <pre>{markdown}</pre>
+          </div>
+        </div>
+        <figure className="lp-readme-preview">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={valid ? `/api/card?u=${login}&theme=dark` : "/readme-card-sample.png"} alt={valid ? `README card for @${login}` : "Example README card"} />
+          <figcaption>{valid ? "Updates every few hours" : "Sample data"}</figcaption>
+        </figure>
+      </motion.div>
     </section>
   );
 }
@@ -311,6 +369,8 @@ export default function Landing({
           </div>
         </motion.div>
       </section>
+
+      <ReadmeCard year={year} />
 
       <section className="lp-sec lp-coral" id="privacy">
         <motion.div {...rise} className="lp-wrap lp-privacy">

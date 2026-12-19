@@ -107,6 +107,15 @@ export const deepQuips = {
     const short = s.deep!.shortest?.message;
     return short && short.length <= 4 ? `Also, you once wrote "${short}" and hit commit. Iconic.` : "We felt that one.";
   },
+  ai(s: Stats) {
+    const ai = s.deep!.ai!;
+    const share = ai.commits / Math.max(1, s.deep!.commitsRead);
+    const top = ai.tools[0]?.[0];
+    if (share >= 0.75) return top ? `You and ${top} are basically one person now.` : "At this point it's a group project.";
+    if (share >= 0.4) return top ? `${top} deserves a line on your resume. Maybe.` : "A real team effort.";
+    if (share >= 0.1) return "A little help from your robot friends.";
+    return "Mostly you, with the occasional assist.";
+  },
   lines(s: Stats) {
     const { added, deleted } = s.deep!;
     if (deleted > added) return "You deleted more than you wrote. Marie Kondo would be proud.";

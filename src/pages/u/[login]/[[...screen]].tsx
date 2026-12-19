@@ -52,7 +52,7 @@ export default function PersonPage(props: Props) {
   const ok = props.state === "ok";
   const stats = ok ? props.stats : null;
   useEffect(() => {
-    if (stats) countWrapped();
+    if (stats) countWrapped(stats.login);
   }, [stats]);
 
   const onScreen = useCallback(

@@ -20,7 +20,7 @@ function browserId() {
 const post = (body: object) =>
   fetch("/api/count", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tab: tab(), ...body }), keepalive: true }).catch(() => {});
 
-export const countWrapped = () => post({ wrapped: true, browser: browserId() });
+export const countWrapped = (login: string) => post({ wrapped: true, browser: browserId(), login });
 
 export function usePresence() {
   useEffect(() => {

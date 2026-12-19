@@ -13,13 +13,15 @@ export interface Deep {
   counts: { fix: number; add: number; wip: number; final: number; please: number; oops: number };
   longest: { message: string; repo: string } | null;
   shortest: { message: string; repo: string } | null;
-  dramatic: { message: string; repo: string } | null;
+  dramatic: { message: string; repo: string; when?: string } | null;
+  log?: { sha: string; message: string; pick?: boolean }[];
   added: number;
   deleted: number;
   topFiles: [string, number][];
   repoOfYear: { name: string; commits: number; private: boolean } | null;
   ghosted: { name: string; days: number }[];
   commitsRead: number;
+  ai?: { commits: number; tools: [string, number][] };
 }
 
 type Progress = (pct: number, what: string) => void;
@@ -51,7 +53,29 @@ export async function installationCount(token: string): Promise<number> {
 }
 
 const STOP = new Set("the a an and or to of in on for with from at by is it this that be as into update updated updates add added adds fix fixed fixes use using via when so then now more new not no out up remove removed".split(" "));
-const DRAMA = /(!{2,}|\b(why|ugh|finally|please|pls|hate|help|omg|wtf|dear god|actually works|for real)\b)/gi;
+const AI_TOOLS: [string, RegExp][] = [
+  ["Claude", /claude|anthropic/i],
+  ["Copilot", /copilot/i],
+  ["Cursor", /cursor/i],
+  ["Codex", /codex|openai|chatgpt/i],
+  ["Gemini", /gemini|jules|google-labs/i],
+  ["Devin", /devin/i],
+  ["Windsurf", /windsurf|codeium|cascade/i],
+  ["Aider", /aider/i],
+  ["Amp", /\bamp\b|ampcode/i],
+];
+
+export function aiCoAuthors(fullMessage: string): string[] {
+  const found = new Set<string>();
+  const credits: string[] = Array.from(fullMessage.match(/^co-authored-by:.*$/gim) || []);
+  if (/generated with \[?claude code/i.test(fullMessage)) credits.push("claude");
+  for (const credit of credits) {
+    for (const [name, pattern] of AI_TOOLS) if (pattern.test(credit)) found.add(name);
+  }
+  return Array.from(found);
+}
+
+const DRAMA = /(!{2,}|\?{2,}|\b(why+|ugh+|finally|please|pls|plz|hate|help|omg|wtf|ffs|bruh+|idk|damn|cursed|pain|cry|crying|sob|dying|again|hopefully|desperate|hacky|no{3,}|a{3,}h*|oh no|dear god|actually works|for real|i give up|i swear|kill me|last try|this time)\b)/gi;
 
 export async function signedInWrapped(token: string, year: number, progress: Progress): Promise<Stats> {
   const { from, to } = yearRange(year);
@@ -72,7 +96,7 @@ export async function signedInWrapped(token: string, year: number, progress: Pro
   }
   const active = repos.filter((r) => r.pushed_at && r.pushed_at >= from.toISOString()).slice(0, 40);
 
-  type C = { sha: string; repo: string; full: string; private: boolean; date: Date; message: string };
+  type C = { sha: string; repo: string; full: string; private: boolean; date: Date; message: string; ai: string[] };
   const commits: C[] = [];
   const perRepo = new Map<string, { name: string; private: boolean; dates: Date[] }>();
   let done = 0;
@@ -83,9 +107,10 @@ export async function signedInWrapped(token: string, year: number, progress: Pro
       const list: any[] = await res.json();
       for (const c of list) {
         const date = new Date(c.commit?.author?.date || c.commit?.committer?.date);
-        const message = String(c.commit?.message || "").split("\n")[0].trim();
+        const fullMessage = String(c.commit?.message || "");
+        const message = fullMessage.split("\n")[0].trim();
         if (/^Merge (pull request|branch)/.test(message)) continue;
-        commits.push({ sha: c.sha, repo: r.name, full: r.full_name, private: r.private, date, message });
+        commits.push({ sha: c.sha, repo: r.name, full: r.full_name, private: r.private, date, message, ai: aiCoAuthors(fullMessage) });
         const e = perRepo.get(r.full_name) || { name: r.name, private: r.private, dates: [] as Date[] };
         e.dates.push(date);
         perRepo.set(r.full_name, e);
@@ -133,7 +158,7 @@ export async function signedInWrapped(token: string, year: number, progress: Pro
 }
 
 function analyse(
-  commits: { repo: string; private: boolean; date: Date; message: string }[],
+  commits: { sha: string; repo: string; private: boolean; date: Date; message: string; ai: string[] }[],
   perRepo: Map<string, { name: string; private: boolean; dates: Date[] }>,
   repos: any[],
   active: any[],
@@ -147,6 +172,7 @@ function analyse(
   const words = new Map<string, number>();
   const counts = { fix: 0, add: 0, wip: 0, final: 0, please: 0, oops: 0 };
   let longest: Deep["longest"] = null, shortest: Deep["shortest"] = null, dramatic: Deep["dramatic"] = null, dramaScore = 0;
+  let dramaticCommit: (typeof commits)[number] | null = null, longestCommit: (typeof commits)[number] | null = null;
   for (const c of commits) {
     const h = c.date.getHours();
     hours[h]++;
@@ -165,10 +191,10 @@ function analyse(
     if (/\b(please|pls|plz)\b/.test(m)) counts.please++;
     if (/\b(oops|typo|whoops|revert)\b/.test(m)) counts.oops++;
     for (const w of m.match(/[a-z][a-z'-]{2,}/g) || []) if (!STOP.has(w)) words.set(w, (words.get(w) || 0) + 1);
-    if (c.message.length > 3 && (!longest || c.message.length > longest.message.length)) longest = { message: c.message, repo: c.repo };
+    if (c.message.length > 3 && (!longest || c.message.length > longest.message.length)) { longest = { message: c.message, repo: c.repo }; longestCommit = c; }
     if (c.message && (!shortest || c.message.length < shortest.message.length)) shortest = { message: c.message, repo: c.repo };
     const drama = (c.message.match(DRAMA) || []).length + (c.message.length > 8 && c.message === c.message.toUpperCase() && /[A-Z]/.test(c.message) ? 2 : 0);
-    if (drama > dramaScore) { dramaScore = drama; dramatic = { message: c.message, repo: c.repo }; }
+    if (drama > dramaScore) { dramaScore = drama; dramatic = { message: c.message, repo: c.repo }; dramaticCommit = c; }
   }
   const lateNight = hours.slice(0, 5).reduce((a, b) => a + b, 0);
   let repoOfYear: Deep["repoOfYear"] = null;
@@ -182,6 +208,26 @@ function analyse(
     if (span <= 7 && to.getTime() - last > month) ghosted.push({ name: r.name, days: span });
   }
   ghosted.sort((a, b) => a.days - b.days);
+  const target = dramaticCommit || longestCommit;
+  let log: Deep["log"] = [];
+  if (target) {
+    const ordered = [...commits].sort((a, b) => b.date.getTime() - a.date.getTime());
+    const at = ordered.indexOf(target);
+    const first = Math.max(0, Math.min(at - 7, ordered.length - 14));
+    log = ordered.slice(first, first + 14).map((c) => ({ sha: c.sha.slice(0, 7), message: c.message, pick: c === target || undefined }));
+    if (dramatic && dramaticCommit) {
+      const day = dramaticCommit.date.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+      const time = dramaticCommit.date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      dramatic = { ...dramatic, when: `${day}, ${time}` };
+    }
+  }
+  const tools = new Map<string, number>();
+  let aiCommits = 0;
+  for (const c of commits) {
+    if (!c.ai.length) continue;
+    aiCommits++;
+    for (const name of c.ai) tools.set(name, (tools.get(name) || 0) + 1);
+  }
   return {
     privateRepos: active.filter((r) => r.private).length,
     publicRepos: active.filter((r) => !r.private).length,
@@ -201,6 +247,8 @@ function analyse(
     repoOfYear,
     ghosted: ghosted.slice(0, 3),
     commitsRead: commits.length,
+    log,
+    ai: { commits: aiCommits, tools: Array.from(tools.entries()).sort((a, b) => b[1] - a[1]).slice(0, 4) },
   };
 }
 
@@ -217,12 +265,29 @@ export function demoDeep(): Deep {
     counts: { fix: 214, add: 187, wip: 23, final: 9, please: 6, oops: 17 },
     longest: { message: "Rewrite the whole renderer so the sprites stop flickering on phones and the menu finally opens", repo: "weekend-game" },
     shortest: { message: "ok", repo: "dotfiles" },
-    dramatic: { message: "WHY IS THE BUILD RED AGAIN!!!", repo: "work-app" },
+    dramatic: { message: "WHY IS THE BUILD RED AGAIN!!!", repo: "work-app", when: "August 14, 3:12 AM" },
+    log: [
+      { sha: "c6e1f02", message: "fix what i broke yesterday" },
+      { sha: "6526afd", message: "Merge branch 'main' into main" },
+      { sha: "035e298", message: "wip" },
+      { sha: "a195a33", message: "update" },
+      { sha: "3fcd1ce", message: "add console.log" },
+      { sha: "de04969", message: "fix 2" },
+      { sha: "7c3c104", message: "final final" },
+      { sha: "56e27d5", message: "WHY IS THE BUILD RED AGAIN!!!", pick: true },
+      { sha: "f519f70", message: "please work" },
+      { sha: "935170b", message: "testing" },
+      { sha: "3188ea6", message: "revert \"ok now it works\"" },
+      { sha: "cfc0641", message: "this should not work" },
+      { sha: "6df7ddc", message: "refactor (sorry)" },
+      { sha: "b8ab03a", message: "stuff" },
+    ],
     added: 48210,
     deleted: 19877,
     topFiles: [["src/App.tsx", 88], ["README.md", 61], ["styles.css", 47]],
     repoOfYear: { name: "weekend-game", commits: 214, private: true },
     ghosted: [{ name: "todo-app-v4", days: 1 }, { name: "rust-learning", days: 3 }, { name: "portfolio-redesign-2", days: 6 }],
     commitsRead: 1243,
+    ai: { commits: 187, tools: [["Claude", 121], ["Copilot", 48], ["Cursor", 18]] },
   };
 }

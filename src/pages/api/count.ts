@@ -11,6 +11,11 @@ const json = (body: unknown, status = 200) =>
 
 const ID = /^[a-z0-9]{12,32}$/;
 
+async function scramble(name: string) {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`gw:${name}`)));
+  return Array.from(bytes.slice(0, 6), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export default async function handler(req: NextRequest) {
   if (!counterReady()) return json({ total: null, live: null });
   const year = new Date().getUTCFullYear();
@@ -25,7 +30,8 @@ export default async function handler(req: NextRequest) {
       if (body.wrapped === true) {
         const browser = String(body.browser || "");
         if (!ID.test(browser)) return json({ error: "bad id" }, 400);
-        cmds.push(["SET", `gw:seen:${year}:${browser}`, 1, "NX", "EX", 60 * 60 * 24 * 400]);
+        const who = await scramble(String(body.login || "").toLowerCase().slice(0, 39));
+        cmds.push(["SET", `gw:seen:${year}:${browser}:${who}`, 1, "NX", "EX", 60 * 60 * 24 * 400]);
       }
       const out = await redis(cmds);
       if (body.wrapped === true && out[1] === "OK") {
