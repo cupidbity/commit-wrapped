@@ -129,7 +129,7 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
   blob(g, 1075, 560, 120, 1);
   g.fill();
   g.fillStyle = T.blobs[1];
-  blob(g, 960, 1530, 54, 4);
+  blob(g, 1062, 1290, 54, 4);
   g.fill();
 
   g.fillStyle = T.fg;
@@ -210,7 +210,6 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
     ["open source", !!s.openSource?.count && `★ ${s.openSource.stars >= 10000 ? `${Math.round(s.openSource.stars / 1000)}k` : fmt(s.openSource.stars)}`],
     ["repo of the year", !!d && !!d.repoOfYear && d.repoOfYear.name],
     ["busiest day", !!s.bestDay && best],
-    ["top languages", s.topLanguages.length > 0 && s.topLanguages.slice(0, 2).join(", ")],
     ["favorite day", s.totalCommits > 0 && s.mostActiveDay.name],
     ["stars earned", s.starsEarned > 0 && fmt(s.starsEarned)],
     ["peak month", s.totalCommits > 0 && s.mostActiveMonth.name],
@@ -221,7 +220,8 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
   const tiles = stats.map(([k, v], i) => [k, v, T.tiles[i][0], T.tiles[i][1]] as [string, string, string, string]);
   const rows = Math.ceil(tiles.length / 2);
   const corners = [[44, 58, 36, 62], [58, 38, 62, 42], [38, 60, 44, 54], [56, 40, 58, 36]];
-  const top = titleY + 400, gap = 20, tw = (W - 144 - gap) / 2, th = 180;
+  const langs = (s.languageShares?.length ? s.languageShares : s.topLanguages.map((name) => ({ name, share: 1 / s.topLanguages.length }))).slice(0, 5);
+  const top = titleY + 400, gap = 20, tw = (W - 144 - gap) / 2, th = langs.length ? 150 : 180;
   tiles.forEach(([k, v, bg, fg], i) => {
     const x = 72 + (i % 2) * (tw + gap), y = top + Math.floor(i / 2) * (th + gap);
     g.fillStyle = bg;
@@ -229,9 +229,9 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
     g.fill();
     g.fillStyle = fg;
     g.font = sans(28);
-    g.fillText(k, x + 30, y + 54);
-    fit(v, tw - 60, 70);
-    g.fillText(v, x + 30, y + th - 40);
+    g.fillText(k, x + 30, y + (th < 180 ? 44 : 54));
+    fit(v, tw - 60, th < 180 ? 66 : 70);
+    g.fillText(v, x + 30, y + th - (th < 180 ? 28 : 40));
   });
 
   const qy = top + rows * (th + gap) + 66;
@@ -252,6 +252,8 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
   g.font = sans(28);
   g.fillText("your year, square by square", side + 4, by - 28);
   g.globalAlpha = 1;
+
+  if (langs.length) drawLanguages(g, langs, T, qy + 60, sans);
 
   days.forEach((day, i) => {
     const k = i + first;
@@ -276,6 +278,84 @@ function drawStory(g: CanvasRenderingContext2D, s: Stats, T: Theme, avatar: HTML
   g.textAlign = "center";
   g.fillText(SITE_HOST, W / 2, H - 34);
   g.textAlign = "left";
+}
+
+function languageColors(T: Theme) {
+  return [IRIS, CORAL, MOSS, BUTTER, PAPER, INK].filter((color) => color !== T.bg).slice(0, 5);
+}
+
+function drawLanguages(
+  g: CanvasRenderingContext2D,
+  langs: { name: string; share: number }[],
+  T: Theme,
+  labelY: number,
+  sans: (px: number, weight?: number) => string,
+) {
+  const left = 72, width = 1080 - 144, barHeight = 34, segmentGap = 6, minimum = 16;
+  const colors = languageColors(T);
+  const total = langs.reduce((sum, lang) => sum + lang.share, 0) || 1;
+
+  g.font = sans(30);
+  const keyGap = 34, dot = 18, lineHeight = 46;
+  const keys = langs.map((lang) => {
+    const percent = `${Math.round((lang.share / total) * 100)}%`;
+    g.font = sans(30);
+    const nameWidth = g.measureText(`${lang.name} `).width;
+    g.font = sans(30, 500);
+    return { name: lang.name, percent, nameWidth, width: dot + 12 + nameWidth + g.measureText(percent).width };
+  });
+  const lines: (typeof keys)[] = [[]];
+  let used = 0;
+  for (const key of keys) {
+    if (used > 0 && used + keyGap + key.width > width) {
+      lines.push([]);
+      used = 0;
+    }
+    used += (used > 0 ? keyGap : 0) + key.width;
+    lines[lines.length - 1].push(key);
+  }
+
+  const barTop = labelY + 22;
+  const firstKey = barTop + barHeight + 44;
+
+  g.fillStyle = T.fg;
+  g.globalAlpha = 0.75;
+  g.font = sans(28);
+  g.fillText("top languages", left + 4, labelY);
+  g.globalAlpha = 1;
+
+  const room = width - segmentGap * (langs.length - 1);
+  const widths = langs.map((lang) => Math.max(minimum, (lang.share / total) * room));
+  const stretch = room / widths.reduce((sum, value) => sum + value, 0);
+  let x = left;
+  langs.forEach((_, index) => {
+    const segment = widths[index] * stretch;
+    g.fillStyle = colors[index % colors.length];
+    g.beginPath();
+    g.roundRect(x, barTop, segment, barHeight, barHeight / 2);
+    g.fill();
+    x += segment + segmentGap;
+  });
+
+  lines.forEach((line, row) => {
+    let keyX = left;
+    const y = firstKey + row * lineHeight;
+    for (const key of line) {
+      const index = keys.indexOf(key);
+      g.fillStyle = colors[index % colors.length];
+      g.beginPath();
+      g.arc(keyX + dot / 2, y - 10, dot / 2, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = T.fg;
+      g.font = sans(30);
+      g.fillText(`${key.name} `, keyX + dot + 12, y);
+      g.globalAlpha = 0.65;
+      g.font = sans(30, 500);
+      g.fillText(key.percent, keyX + dot + 12 + key.nameWidth, y);
+      g.globalAlpha = 1;
+      keyX += key.width + keyGap;
+    }
+  });
 }
 
 function drawReceipt(g: CanvasRenderingContext2D, s: Stats, T: Theme) {
