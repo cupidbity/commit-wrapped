@@ -4,6 +4,7 @@ import { useRef } from "react";
 import Globe from "./Globe";
 import { LOGIN_RE, SITE_URL, SOURCE_URL } from "@/lib/site";
 import { demoStats } from "@/lib/wrapped";
+import { CARD_COLORS, CardColor, DEFAULT_CARD_COLOR } from "@/lib/cardColors";
 import { ImageStyle, makeStoryImage } from "@/lib/storyImage";
 
 const REPO = SOURCE_URL;
@@ -85,8 +86,8 @@ function Counter({ total, live, year }: { total: number; live: number | null; ye
   );
 }
 
-function readmeMarkdown(login: string, year: number) {
-  const card = `${SITE_URL}/api/card?u=${login}`;
+function readmeMarkdown(login: string, year: number, color: CardColor) {
+  const card = `${SITE_URL}/api/card?u=${login}${color === DEFAULT_CARD_COLOR ? "" : `&color=${color}`}`;
   return [
     `<a href="${SITE_URL}/u/${login}">`,
     `  <picture>`,
@@ -97,13 +98,19 @@ function readmeMarkdown(login: string, year: number) {
   ].join("\n");
 }
 
+function readmePreview(login: string, color: CardColor) {
+  if (!login && color === DEFAULT_CARD_COLOR) return "/readme-card-sample.png";
+  return `/api/card?u=${login}&theme=dark${color === DEFAULT_CARD_COLOR ? "" : `&color=${color}`}`;
+}
+
 function ReadmeCard({ year }: { year: number }) {
   const [typed, setTyped] = useState("");
   const [copied, setCopied] = useState(false);
+  const [color, setColor] = useState<CardColor>(DEFAULT_CARD_COLOR);
   const login = typed.trim().replace(/^@/, "");
   const valid = LOGIN_RE.test(login);
   const shown = valid ? login : "your-username";
-  const markdown = readmeMarkdown(shown, year);
+  const markdown = readmeMarkdown(shown, year, color);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(markdown);
@@ -123,6 +130,21 @@ function ReadmeCard({ year }: { year: number }) {
             <span>Your GitHub username</span>
             <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="your-username" spellCheck={false} autoCapitalize="off" autoComplete="off" />
           </label>
+          <div className="lp-readme-colors">
+            <span id="readme-color-label">Card color</span>
+            <div className="swatches" role="group" aria-labelledby="readme-color-label">
+              {CARD_COLORS.map((choice) => (
+                <button
+                  key={choice.id}
+                  aria-label={choice.name}
+                  aria-pressed={color === choice.id}
+                  title={choice.name}
+                  onClick={() => setColor(choice.id)}
+                  style={{ background: `linear-gradient(135deg, #1c1712 0 50%, ${choice.dark} 50% 100%)` }}
+                />
+              ))}
+            </div>
+          </div>
           <div className="lp-code">
             <div className="lp-code-top">
               <span>Markdown for your README</span>
@@ -135,8 +157,8 @@ function ReadmeCard({ year }: { year: number }) {
         </div>
         <figure className="lp-readme-preview">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={valid ? `/api/card?u=${login}&theme=dark` : "/readme-card-sample.png"} alt={valid ? `README card for @${login}` : "Example README card"} />
-          <figcaption>{valid ? "Updates every few hours" : "Sample data"}</figcaption>
+          <img src={readmePreview(valid ? login : "", color)} alt={valid ? `README card for @${login}` : "Example README card"} />
+          <figcaption>{valid ? "Updates every few hours" : color === DEFAULT_CARD_COLOR ? "Sample data" : "Type your username to see yours"}</figcaption>
         </figure>
       </motion.div>
     </section>

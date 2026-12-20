@@ -4,6 +4,7 @@ import { getPublicStats } from "@/lib/publicStats";
 import { pageFlags } from "@/lib/counter";
 import { LOGIN_RE, SITE_HOST } from "@/lib/site";
 import type { Stats } from "@/lib/wrapped";
+import { cardColor } from "@/lib/cardColors";
 
 export const config = { runtime: "edge" };
 
@@ -14,11 +15,26 @@ const sans700 = fetch(new URL("../../assets/fonts/instrument-sans-latin-700-norm
 const WIDTH = 1200;
 const HEIGHT = 560;
 
-const THEMES = {
-  dark: { bg: "#1c1712", fg: "#fbf3e4", muted: "#b9ab98", line: "#3a302a", accent: "#ff6fb5", cells: ["#2e2620", "#5c2d48", "#a03f78", "#ff6fb5"] },
-  light: { bg: "#fbf3e4", fg: "#1c1712", muted: "#7a6b5c", line: "#e6d9c4", accent: "#d63d8a", cells: ["#ece0cc", "#f6bcd9", "#ee7fb6", "#d63d8a"] },
+const MODES = {
+  dark: { bg: "#1c1712", fg: "#fbf3e4", muted: "#b9ab98", line: "#3a302a", empty: "#2e2620" },
+  light: { bg: "#fbf3e4", fg: "#1c1712", muted: "#7a6b5c", line: "#e6d9c4", empty: "#ece0cc" },
 };
-type Theme = (typeof THEMES)["dark"];
+
+function mix(from: string, to: string, amount: number) {
+  const channels = (hex: string) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+  const start = channels(from);
+  const end = channels(to);
+  return `#${start.map((value, index) => Math.round(value + (end[index] - value) * amount).toString(16).padStart(2, "0")).join("")}`;
+}
+
+function themeFor(mode: keyof typeof MODES, colorId: string | null) {
+  const base = MODES[mode];
+  const color = cardColor(colorId);
+  const accent = color[mode];
+  const cells = "cells" in color ? [...color.cells[mode]] : [base.empty, mix(base.empty, accent, 0.35), mix(base.empty, accent, 0.65), accent];
+  return { ...base, accent, cells };
+}
+type Theme = ReturnType<typeof themeFor>;
 
 function graph(s: Stats, theme: Theme) {
   const days = s.calendarData.slice(-53 * 7);
@@ -51,7 +67,7 @@ function stat(label: string, value: string, theme: Theme) {
 export default async function handler(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const login = searchParams.get("u") || "";
-  const theme = THEMES[searchParams.get("theme") === "light" ? "light" : "dark"];
+  const theme = themeFor(searchParams.get("theme") === "light" ? "light" : "dark", searchParams.get("color"));
   const fonts = [
     { name: "Fraunces", data: await fraunces, weight: 800 as const },
     { name: "Sans", data: await sans500, weight: 500 as const },

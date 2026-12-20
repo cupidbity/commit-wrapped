@@ -1603,6 +1603,17 @@ button.demo {
   color: var(--paper);
   max-width: 360px;
 }
+.lp-readme-colors {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 16px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.lp-readme-colors .swatches {
+  flex-wrap: wrap;
+  margin: 0;
+}
 .lp-code {
   border: 2px solid rgb(251 243 228 / 0.18);
   border-radius: 18px;
